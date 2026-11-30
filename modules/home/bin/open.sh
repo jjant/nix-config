@@ -11,6 +11,9 @@
 #            Amazon Drive folder and prints back a recipient link.
 # `-d` and `-s` are intentionally mutually exclusive.
 #
+# A file:// URL on this host stands for the path it names, so tools that hand
+# $BROWSER or xdg-open a generated page that way get it copied over like a path.
+#
 # Transport: the Mac's ssh config (modules/home/ssh.nix) sets
 #   RemoteForward 2022 localhost:22
 # so this host's localhost:2022 reaches the Mac's sshd, where a locked-down
@@ -73,15 +76,37 @@ usage() {
     '  -h, --help' \
     '      Show this help.' \
     '' \
+    'A file:// URL is opened as the local path it names.' \
+    '' \
     'Examples:' \
     '  open https://example.com' \
     '  open result.pdf' \
+    '  open file:///tmp/report.html' \
     '  open output/' \
     '  open -d output/index.html' \
     '  open -s artifact.zip' \
     '' \
     'Mac-side paths and Drive links are written to stdout. Transfer progress' \
     'and diagnostics are written to stderr.'
+}
+
+# The path a file:// URL names, failing for another host or a malformed %
+# escape. The query and fragment are dropped and %XX escapes decoded.
+file_url_path() {
+  local rest=${1#file://} path bs=$'\\'
+  case "$rest" in
+    /*) path=$rest ;;
+    localhost/*) path=${rest#localhost} ;;
+    *) return 1 ;;
+  esac
+  path=${path%%#*}
+  path=${path%%\?*}
+  local unescaped=${path//"%"[0-9A-Fa-f][0-9A-Fa-f]/}
+  [[ $unescaped != *%* ]] || return 1
+  # printf %b decodes the \xHH each % becomes; double any backslash first so
+  # only those are read as escapes.
+  path=${path//"$bs"/"$bs$bs"}
+  printf '%b' "${path//"%"/"$bs"x}"
 }
 
 share=0
@@ -133,6 +158,20 @@ if ! mac-ssh -O check 2>/dev/null && ! ssh-add -l >/dev/null 2>&1; then
 fi
 
 for arg in "$@"; do
+  case "$arg" in
+    file://*)
+      if ! path="$(file_url_path "$arg")"; then
+        echo "open: not a valid file URL for this host: $arg" >&2
+        exit 1
+      fi
+      if [ ! -e "$path" ]; then
+        echo "open: not found: $arg" >&2
+        exit 1
+      fi
+      arg=$path
+      ;;
+  esac
+
   # Only explicit web URLs go over the tunnel. Reject typos, bare domains, and
   # unsupported schemes here so they fail immediately instead of waiting for
   # the Mac-side receiver to make the same decision.
