@@ -15,6 +15,7 @@ nix-darwin.lib.darwinSystem {
   pkgs = import nixpkgs {
     inherit system;
     config.allowUnfree = true;
+    overlays = import ../overlays;
   };
   modules = [
     # The modern spelling. Passing `system` to `darwinSystem` instead routes
