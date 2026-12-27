@@ -10,6 +10,7 @@
     ./starship.nix
     ./neovim
     ./tmux
+    ./revive
     ./bin
     ./earlyoom.nix
     ./agent-skills
