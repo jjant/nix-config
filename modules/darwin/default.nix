@@ -250,6 +250,10 @@
         name = "steam";
         greedy = true;
       }
+      {
+        name = "arduino-ide";
+        greedy = true;
+      }
     ];
   };
 }
